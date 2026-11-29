@@ -143,9 +143,9 @@ return [
             'hidden' => [],
         ],
         'jet' => [
-            // Kadi Jet: one tile and game page per product, like Roulette.
+            // Jet Man: one tile and game page per product, like Roulette.
             'titles' => true,
-            'tagline' => 'Take off with Kadi Jet.',
+            'tagline' => 'Take off with Jet Man.',
             'artwork_map' => [
                 'classic' => 'games/jet_games/jet-man-classic.png',
             ],

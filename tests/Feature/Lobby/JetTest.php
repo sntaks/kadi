@@ -5,7 +5,7 @@ use App\Games\Lobby;
 use Illuminate\Support\Facades\Http;
 
 /*
- * Kadi Jet: a casino game from KadiApi, one tile and page per product like Roulette (config/games.php).
+ * Jet Man: a casino game from KadiApi, one tile and page per product like Roulette (config/games.php).
  */
 const JET_API = 'https://kadi-api.test/api/v1/';
 
@@ -18,7 +18,7 @@ function jetCatalogue(array $products): array
     ];
 
     if ($products !== []) {
-        $games[] = ['code' => 'jet', 'name' => 'Kadi Jet', 'launch_url' => 'https://jet.kadi.online/launch', 'status' => 'active', 'sort_order' => 8, 'products' => array_map(
+        $games[] = ['code' => 'jet', 'name' => 'Jet Man', 'launch_url' => 'https://jet.kadi.online/launch', 'status' => 'active', 'sort_order' => 8, 'products' => array_map(
             fn (array $product) => [...$product, 'status' => 'active'],
             $products,
         )];
@@ -35,7 +35,7 @@ beforeEach(function () {
         'platform.deep_link' => true,
     ]);
 
-    $this->jetProducts = [['code' => 'jet_classic', 'name' => 'Kadi Jet Classic']];
+    $this->jetProducts = [['code' => 'jet_classic', 'name' => 'Jet Man Classic']];
 
     Http::preventStrayRequests();
     Http::fake(fn ($request) => $request->url() === JET_API.'games'
@@ -49,7 +49,7 @@ test('Jet shows in the casino and its own tab with its artwork', function () {
     expect($title)->not->toBeNull()
         ->and($title->game)->toBe('jet')
         ->and($title->thumbnail)->toEndWith('games/thumbs/classic.webp')
-        ->and($title->typeLabel())->toBe('Jet')
+        ->and($title->typeLabel())->toBe('Jet Man')
         ->and(app(Lobby::class)->filters())->toHaveKey('jet')
         ->and(app(Lobby::class)->filter('all', null)->pluck('code'))->toContain('jet_classic');
 
@@ -62,7 +62,7 @@ test('Jet shows in the casino and its own tab with its artwork', function () {
 test('its game page leads back to the casino jet tab, not to slots', function () {
     $this->get(route('games.show', ['slug' => app(GameCatalogue::class)->title('jet_classic')->slug()]))
         ->assertOk()
-        ->assertSee('Kadi Jet Classic')
+        ->assertSee('Jet Man Classic')
         ->assertSee(route('casino', ['filter' => 'jet']), false);
 });
 
@@ -78,5 +78,5 @@ test('without Jet in the API there is no tile or tab, and its page is an empty s
 
     $this->get(route('casino', ['filter' => 'jet']))->assertOk()
         ->assertSee('Nothing to play here right now')
-        ->assertDontSee('Kadi Jet Classic');
+        ->assertDontSee('Jet Man Classic');
 });
