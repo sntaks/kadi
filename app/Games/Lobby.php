@@ -19,7 +19,7 @@ class Lobby
     ) {}
 
     /** Built-in /casino shelves. A collection may not reuse one of these keys (it would be shadowed). */
-    public const BUILT_IN_FILTERS = ['all' => 'All games', 'slots' => 'Slots', 'scratch-cards' => 'Scratch cards', 'coin-flip' => 'Coin flip', 'roulette' => 'Roulette', 'jet' => 'Jet', 'jackpot' => 'Jackpot slots', 'favourites' => 'Favourites'];
+    public const BUILT_IN_FILTERS = ['all' => 'All games', 'slots' => 'Slots', 'scratch-cards' => 'Scratch cards', 'coin-flip' => 'Coin flip', 'roulette' => 'Roulette', 'jet' => 'Jet Man', 'jackpot' => 'Jackpot slots', 'favourites' => 'Favourites'];
 
     /**
      * Shelves the side menu always links to (it never reads the catalogue), so their pages always exist: while the
@@ -60,7 +60,7 @@ class Lobby
         return $this->titlesOf('roulette');
     }
 
-    /** Kadi Jet's products, one tile each. Empty while KadiApi doesn't offer the game. @return Collection<int, GameTitle> */
+    /** Jet Man's products, one tile each. Empty while KadiApi doesn't offer the game. @return Collection<int, GameTitle> */
     public function jets(): Collection
     {
         return $this->titlesOf('jet');
