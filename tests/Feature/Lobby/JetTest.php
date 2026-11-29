@@ -5,8 +5,7 @@ use App\Games\Lobby;
 use Illuminate\Support\Facades\Http;
 
 /*
- * Kadi Jet: a casino game from KadiApi, one tile and page per product like Roulette (config/games.php). No artwork yet,
- * so every product gets the plain fallback tile.
+ * Kadi Jet: a casino game from KadiApi, one tile and page per product like Roulette (config/games.php).
  */
 const JET_API = 'https://kadi-api.test/api/v1/';
 
@@ -44,19 +43,19 @@ beforeEach(function () {
         : Http::response([], 200));
 });
 
-test('Jet shows in the casino and its own tab as a fallback tile', function () {
+test('Jet shows in the casino and its own tab with its artwork', function () {
     $title = app(GameCatalogue::class)->title('jet_classic');
 
     expect($title)->not->toBeNull()
         ->and($title->game)->toBe('jet')
-        ->and($title->thumbnail)->toBeNull()
+        ->and($title->thumbnail)->toEndWith('games/thumbs/classic.webp')
         ->and($title->typeLabel())->toBe('Jet')
         ->and(app(Lobby::class)->filters())->toHaveKey('jet')
         ->and(app(Lobby::class)->filter('all', null)->pluck('code'))->toContain('jet_classic');
 
     $this->get(route('casino'))->assertOk()->assertSee(route('casino', ['filter' => 'jet']), false);
     $this->get(route('casino', ['filter' => 'jet']))->assertOk()
-        ->assertSee('class="nt-art-fallback" aria-hidden="true">Kadi Jet Classic</span>', false)
+        ->assertSee('games/thumbs/classic.webp', false)
         ->assertDontSee('Berry Blast');
 });
 

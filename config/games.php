@@ -143,9 +143,12 @@ return [
             'hidden' => [],
         ],
         'jet' => [
-            // Kadi Jet: one tile and game page per product, like Roulette. No artwork yet, so the plain fallback tile.
+            // Kadi Jet: one tile and game page per product, like Roulette.
             'titles' => true,
             'tagline' => 'Take off with Kadi Jet.',
+            'artwork_map' => [
+                'classic' => 'games/jet_games/jet-man-classic.png',
+            ],
             'hidden' => [],
         ],
     ],

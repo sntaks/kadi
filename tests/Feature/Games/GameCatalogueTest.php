@@ -289,10 +289,10 @@ test('hidden titles are configured products', function () {
     }
 });
 
-test('all configured slots, scratch cards, Coin Flip and Roulette titles have artwork and built thumbnails', function () {
+test('all configured slots, scratch cards, Coin Flip, Roulette and Jet titles have artwork and built thumbnails', function () {
     $products = GameArtwork::configuredProducts();
 
-    expect(array_count_values($products))->toEqual(['scratch' => 12, 'slots' => 120, 'coinflip' => 1, 'roulette' => 1]);
+    expect(array_count_values($products))->toEqual(['scratch' => 12, 'slots' => 120, 'coinflip' => 1, 'roulette' => 1, 'jet' => 1]);
 
     foreach ($products as $code => $game) {
         expect(GameArtwork::source($game, $code))->not->toBeNull()
