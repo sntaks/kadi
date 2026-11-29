@@ -1,0 +1,240 @@
+<?php
+
+namespace App\Console\Commands\Sportsbook;
+
+use App\Sportsbook\Betting\Jackpot\DraftJackpot;
+use App\Sportsbook\Betting\Jackpot\JackpotSuggestion;
+use App\Sportsbook\Betting\Jackpot\SuggestedMatch;
+use App\Sportsbook\Betting\Jackpot\SuggestJackpot;
+use App\Sportsbook\Betting\Jackpot\SuggestRules;
+use App\Sportsbook\Support\StaffActor;
+use Carbon\CarbonImmutable;
+use Illuminate\Console\Attributes\Description;
+use Illuminate\Console\Attributes\Signature;
+use Illuminate\Console\Command;
+use Illuminate\Validation\ValidationException;
+
+#[Signature('sportsbook:suggest-jackpot
+    {from : First kick-off: YYYY-MM-DD (from 00:00) or "YYYY-MM-DD HH:MM", Africa/Nairobi}
+    {to : Last kick-off: YYYY-MM-DD (to 23:59:59) or "YYYY-MM-DD HH:MM", Africa/Nairobi}
+    {--matches= : How many matches (default: the top prize tier in sportsbook.jackpot.prize_tiers)}
+    {--max-favourite= : Leave out matches whose favourite is above this probability (default: sportsbook.jackpot.suggest.max_favourite)}
+    {--max-per-league= : Most matches from one league (default: sportsbook.jackpot.suggest.max_per_league)}
+    {--draft : Create a draft jackpot from the suggestion (publishing stays in GMS)}
+    {--name= : Name of the draft (default: "Jackpot" and the first kick-off date)}
+    {--staff-id= : With --draft: the GMS staff id the draft is logged under}
+    {--staff-name= : With --draft: the GMS staff name the draft is logged under}
+    {--force : With --draft: do not ask for confirmation}')]
+#[Description('Suggest the football matches with the weakest favourites for a jackpot, and optionally draft it')]
+class SuggestJackpotCommand extends Command
+{
+    public function handle(SuggestJackpot $suggest, DraftJackpot $draftJackpot): int
+    {
+        $timezone = (string) config('sportsbook.timezone');
+
+        $from = $this->parseWindowEdge((string) $this->argument('from'), false);
+        $to = $this->parseWindowEdge((string) $this->argument('to'), true);
+
+        if ($from === null || $to === null) {
+            $this->error('Dates must be YYYY-MM-DD or "YYYY-MM-DD HH:MM" in '.$timezone.'.');
+
+            return self::FAILURE;
+        }
+
+        if ($from->greaterThan($to)) {
+            $this->error('The start of the window is after its end.');
+
+            return self::FAILURE;
+        }
+
+        $rules = SuggestRules::fromConfig(
+            $this->intOption('matches'),
+            $this->floatOption('max-favourite'),
+            $this->intOption('max-per-league'),
+        );
+
+        if ($rules->matches < 1 || $rules->maxPerLeague < 1 || $rules->maxFavourite <= 0 || $rules->maxFavourite > 1) {
+            $this->error('--matches and --max-per-league must be at least 1, and --max-favourite between 0 and 1.');
+
+            return self::FAILURE;
+        }
+
+        $draft = (bool) $this->option('draft');
+
+        if ($draft && ! $this->draftOptionsAreValid($rules)) {
+            return self::FAILURE;
+        }
+
+        $suggestion = $suggest->handle($from->utc(), $to->utc(), $rules);
+
+        if ($suggestion->matches === []) {
+            $this->error('No match qualifies: none in the window with open, fresh 1X2 odds from enough bookmakers and a favourite within the limit.');
+            $this->line("Considered {$suggestion->considered}; {$suggestion->aboveMaxFavourite} above the favourite limit.");
+
+            return self::FAILURE;
+        }
+
+        $this->printSuggestion($suggestion, $timezone);
+
+        if (! $draft) {
+            return self::SUCCESS;
+        }
+
+        if (! $suggestion->isComplete()) {
+            $this->error('Only '.count($suggestion->matches)." matches pass the guardrails, {$rules->matches} are needed. Widen the window or relax --max-favourite / --max-per-league.");
+
+            return self::FAILURE;
+        }
+
+        return $this->draft($suggestion, $draftJackpot, $timezone);
+    }
+
+    private function draftOptionsAreValid(SuggestRules $rules): bool
+    {
+        $min = (int) config('sportsbook.jackpot.min_matches');
+        $max = (int) config('sportsbook.jackpot.max_matches');
+
+        if ($rules->matches < $min || $rules->matches > $max) {
+            $this->error("A jackpot needs between {$min} and {$max} matches; --matches is {$rules->matches}.");
+
+            return false;
+        }
+
+        if (trim((string) $this->option('staff-id')) === '' || trim((string) $this->option('staff-name')) === '') {
+            $this->error('--draft needs --staff-id and --staff-name, so the activity log names who drafted it.');
+
+            return false;
+        }
+
+        return true;
+    }
+
+    private function draft(JackpotSuggestion $suggestion, DraftJackpot $draftJackpot, string $timezone): int
+    {
+        $name = trim((string) $this->option('name')) !== ''
+            ? trim((string) $this->option('name'))
+            : 'Jackpot '.$suggestion->matches[0]->kicksOffAt->timezone($timezone)->format('j M Y');
+
+        if (! $this->option('force')) {
+            if (! $this->input->isInteractive()) {
+                $this->error('Not drafting: confirm interactively, or pass --force.');
+
+                return self::FAILURE;
+            }
+
+            if (! $this->confirm("Create the draft \"{$name}\" with these {$suggestion->rules->matches} matches?")) {
+                $this->line('Nothing created.');
+
+                return self::FAILURE;
+            }
+        }
+
+        try {
+            $jackpot = $draftJackpot->handle([
+                'name' => $name,
+                'entry_price' => (int) config('sportsbook.jackpot.entry_price') * 100,
+                'void_limit' => (int) config('sportsbook.jackpot.void_limit'),
+                'prize_tiers' => $this->prizeTiers($suggestion->rules->matches),
+                'fixture_ids' => array_map(fn (SuggestedMatch $match): int => $match->fixtureId, $suggestion->matches),
+            ], null, new StaffActor(trim((string) $this->option('staff-id')), trim((string) $this->option('staff-name'))));
+        } catch (ValidationException $exception) {
+            $this->error(implode(' ', $exception->validator->errors()->all()));
+
+            return self::FAILURE;
+        }
+
+        $this->info("Draft jackpot #{$jackpot->id} \"{$jackpot->name}\" created. Check it and publish it in GMS.");
+
+        return self::SUCCESS;
+    }
+
+    /**
+     * The configured pools, biggest first, moved onto N, N-1, N-2 matches right (the same as the config for the top
+     * tier's own number of matches). Whole shillings in config, cents here.
+     *
+     * @return list<array{correct: int, pool: int}>
+     */
+    private function prizeTiers(int $matches): array
+    {
+        $pools = (array) config('sportsbook.jackpot.prize_tiers');
+        krsort($pools);
+
+        $tiers = [];
+
+        foreach (array_values($pools) as $index => $pool) {
+            $tiers[] = ['correct' => $matches - $index, 'pool' => (int) $pool * 100];
+        }
+
+        return $tiers;
+    }
+
+    private function printSuggestion(JackpotSuggestion $suggestion, string $timezone): void
+    {
+        $this->table(
+            ['#', 'Match', 'League', 'Kick-off', '1', 'X', '2', 'Pick', 'Fav %', 'Books'],
+            array_map(fn (SuggestedMatch $match, int $index): array => [
+                $index + 1,
+                $match->name,
+                $match->competition,
+                $match->kicksOffAt->timezone($timezone)->format('D j M H:i'),
+                $match->prices['home'] ?? '-',
+                $match->prices['draw'] ?? '-',
+                $match->prices['away'] ?? '-',
+                ['home' => '1', 'draw' => 'X', 'away' => '2'][$match->pick],
+                number_format($match->favourite * 100, 1),
+                $match->bookmakers,
+            ], $suggestion->matches, array_keys($suggestion->matches)),
+        );
+
+        $count = count($suggestion->matches);
+
+        $this->line("Considered {$suggestion->considered} matches: {$suggestion->aboveMaxFavourite} left out for a favourite above ".number_format($suggestion->rules->maxFavourite * 100, 1)."%, {$suggestion->leagueFull} skipped because their league already had {$suggestion->rules->maxPerLeague}.");
+        $this->line('Favourite chance: average '.number_format($suggestion->averageFavourite() * 100, 1).'%, highest '.number_format($suggestion->highestFavourite() * 100, 1).'%.');
+        $this->line('Expected correct: '.number_format($suggestion->expectedCorrect(), 2)." of {$count}.");
+        $this->line("Chance all {$count} favourites are right: ".$this->percentage($suggestion->allFavouritesChance()).'.');
+
+        if (! $suggestion->isComplete()) {
+            $this->warn("Only {$count} of {$suggestion->rules->matches} matches qualify.");
+        }
+    }
+
+    private function percentage(float $probability): string
+    {
+        return $probability >= 0.001 ? number_format($probability * 100, 2).'%' : sprintf('%.2e', $probability * 100).'%';
+    }
+
+    private function parseWindowEdge(string $value, bool $endOfWindow): ?CarbonImmutable
+    {
+        $timezone = (string) config('sportsbook.timezone');
+
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $value) === 1) {
+            $date = CarbonImmutable::createFromFormat('!Y-m-d', $value, $timezone);
+
+            return $date !== null && $date->format('Y-m-d') === $value
+                ? ($endOfWindow ? $date->endOfDay() : $date)
+                : null;
+        }
+
+        if (preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/', $value) === 1) {
+            $date = CarbonImmutable::createFromFormat('!Y-m-d H:i', $value, $timezone);
+
+            return $date !== null && $date->format('Y-m-d H:i') === $value ? $date : null;
+        }
+
+        return null;
+    }
+
+    private function intOption(string $name): ?int
+    {
+        $value = $this->option($name);
+
+        return $value === null || $value === '' ? null : (int) $value;
+    }
+
+    private function floatOption(string $name): ?float
+    {
+        $value = $this->option($name);
+
+        return $value === null || $value === '' ? null : (float) $value;
+    }
+}

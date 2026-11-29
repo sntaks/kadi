@@ -496,6 +496,12 @@ return [
         'void_limit' => 3,
         'min_matches' => 13,
         'max_matches' => 17,
+        // sportsbook:suggest-jackpot: leave out a match whose favourite is above max_favourite (a probability),
+        // and take at most max_per_league matches from one league. Both can be overridden per run.
+        'suggest' => [
+            'max_favourite' => (float) env('SPORTSBOOK_JACKPOT_MAX_FAVOURITE', 0.50),
+            'max_per_league' => (int) env('SPORTSBOOK_JACKPOT_MAX_PER_LEAGUE', 3),
+        ],
     ],
 
     /*

@@ -68,5 +68,7 @@
         <env name="SPORTSBOOK_IN_PLAY_COMPETITIONS" value="soccer_epl,soccer_spain_la_liga,soccer_italy_serie_a,soccer_germany_bundesliga,soccer_france_ligue_one,soccer_uefa_champs_league,basketball_euroleague"/>
         <env name="SPORTSBOOK_IN_PLAY_MAX_STAKE" value="5000"/>
         <env name="SPORTSBOOK_IN_PLAY_MAX_PAYOUT" value="250000"/>
+        <env name="SPORTSBOOK_JACKPOT_MAX_FAVOURITE" value="0.50"/>
+        <env name="SPORTSBOOK_JACKPOT_MAX_PER_LEAGUE" value="3"/>
     </php>
 </phpunit>
