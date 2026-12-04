@@ -8,12 +8,16 @@ use App\Sportsbook\Enums\JackpotStatus;
 use App\Sportsbook\Models\Jackpot;
 use App\Sportsbook\Support\Money;
 use App\Sportsbook\Support\StaffActor;
+use Illuminate\Contracts\Cache\LockTimeoutException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
  * Opens a draft jackpot to entries once it is complete: between `min_matches` and `max_matches` matches, none
- * kicked off, an entry price, and prize tiers for distinct numbers of matches right. Kick-offs are copied again at
+ * kicked off, an entry price, and prize tiers for distinct numbers of matches right. Only one jackpot takes entries
+ * at a time (the jackpot page and the menu show one), so it waits for the open one's entries to close; one whose
+ * entries closed but is not settled yet does not block it. Kick-offs are copied again at
  * publishing, since postponement is measured from them.
  */
 class PublishJackpot
@@ -23,11 +27,37 @@ class PublishJackpot
      */
     public function handle(Jackpot $jackpot, User|StaffActor|null $admin = null): Jackpot
     {
+        // Two drafts published at once would each see no other jackpot taking entries: one publish at a time.
+        try {
+            return Cache::lock('sportsbook:jackpot-publish', 30)->block(5, fn (): Jackpot => $this->publish($jackpot, $admin));
+        } catch (LockTimeoutException) {
+            throw ValidationException::withMessages(['jackpot' => __('Another jackpot is being published right now. Try again in a moment.')]);
+        }
+    }
+
+    /**
+     * @throws ValidationException
+     */
+    private function publish(Jackpot $jackpot, User|StaffActor|null $admin): Jackpot
+    {
         return DB::transaction(function () use ($jackpot, $admin): Jackpot {
             $jackpot = Jackpot::query()->whereKey($jackpot->id)->lockForUpdate()->firstOrFail();
 
             if ($jackpot->status !== JackpotStatus::Draft) {
                 throw ValidationException::withMessages(['jackpot' => __('Only a draft jackpot can be published.')]);
+            }
+
+            $taking = Jackpot::query()
+                ->where('status', JackpotStatus::Open)
+                ->whereKeyNot($jackpot->id)
+                ->get()
+                ->first(fn (Jackpot $other): bool => $other->isTakingEntries());
+
+            if ($taking !== null) {
+                throw ValidationException::withMessages(['jackpot' => __(':name is still taking entries until :closes. Publish this one after its entries close.', [
+                    'name' => $taking->name,
+                    'closes' => $taking->closesAt()?->timezone((string) config('sportsbook.timezone'))->format('D j M H:i'),
+                ])]);
             }
 
             $matches = $jackpot->jackpotFixtures()->with('fixture')->get();

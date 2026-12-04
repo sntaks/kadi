@@ -94,6 +94,17 @@ test('--publish creates the jackpot and opens it to entries, logged under the st
     expect($log->properties['staff'])->toMatchArray(['id' => '12', 'name' => 'Jane Doe']);
 });
 
+test('--publish keeps the draft while another jackpot still takes entries', function () {
+    Jackpot::factory()->open()->withMatches(3)->create(['name' => 'Weekend Jackpot']);
+
+    $this->artisan('sportsbook:suggest-jackpot', [
+        'from' => '2026-12-05', 'to' => '2026-12-07', '--matches' => 3, '--publish' => true, '--force' => true,
+        '--staff-id' => '12', '--staff-name' => 'Jane Doe',
+    ])->expectsOutputToContain('was created but not published: Weekend Jackpot is still taking entries')->assertFailed();
+
+    expect(Jackpot::where('status', JackpotStatus::Draft)->count())->toBe(1);
+});
+
 test('--publish without staff details creates nothing', function () {
     $this->artisan('sportsbook:suggest-jackpot', [
         'from' => '2026-12-05', 'to' => '2026-12-07', '--matches' => 3, '--publish' => true, '--force' => true,

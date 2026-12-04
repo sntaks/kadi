@@ -70,3 +70,23 @@ test('a published jackpot cannot be changed', function () {
         'fixture_ids' => [],
     ], $jackpot))->toThrow(ValidationException::class, 'Only a draft jackpot can be changed.');
 });
+
+test('a draft is not published while another jackpot still takes entries', function () {
+    $open = Jackpot::factory()->open()->withMatches(3)->create(['name' => 'Weekend Jackpot']);
+    $draft = Jackpot::factory()->withMatches(3)->create();
+
+    expect(fn () => app(PublishJackpot::class)->handle($draft))->toThrow(ValidationException::class, 'Weekend Jackpot is still taking entries until')
+        ->and($draft->fresh()->status)->toBe(JackpotStatus::Draft)
+        ->and($open->fresh()->status)->toBe(JackpotStatus::Open);
+});
+
+test('a draft is published once the open jackpot\'s entries have closed, even before it is settled', function () {
+    $open = Jackpot::factory()->open()->withMatches(3)->create();
+    $open->jackpotFixtures()->first()->fixture->update(['kicks_off_at' => now()->subMinute()]);
+    $draft = Jackpot::factory()->withMatches(3)->create();
+
+    app(PublishJackpot::class)->handle($draft);
+
+    expect($draft->fresh()->status)->toBe(JackpotStatus::Open)
+        ->and($open->fresh()->status)->toBe(JackpotStatus::Open);
+});
