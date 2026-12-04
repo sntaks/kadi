@@ -26,7 +26,7 @@ class MarketTabs
     ];
 
     /**
-     * Markets per tab, sorted by type then line. Markets without selections and empty tabs are left out.
+     * Markets per tab, sorted by type then line. Markets without odds (no selections, or an unpriced one) and empty tabs are left out.
      *
      * @param  Collection<int, Market>  $markets  With selections loaded.
      * @return BaseCollection<string, Collection<int, Market>>
@@ -35,7 +35,7 @@ class MarketTabs
     {
         return collect(self::TABS)
             ->map(fn (array $tab) => $markets
-                ->filter(fn (Market $market): bool => in_array($market->type, $tab['types'], true) && $market->selections->isNotEmpty())
+                ->filter(fn (Market $market): bool => in_array($market->type, $tab['types'], true) && $market->isPriced())
                 // By type, then line from lowest to highest (handicaps go negative: -1.5 before -0.5 before +0.5).
                 ->sortBy(fn (Market $market): string => sprintf('%02d-%09.2f', array_search($market->type, $tab['types'], true), (float) $market->line + 1000))
                 ->values())

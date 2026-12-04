@@ -43,7 +43,7 @@ class SportsLobby
         $all = Cache::remember(self::COMPETITIONS_KEY, self::CACHE_SECONDS, fn (): array => Competition::query()
             ->synced()
             ->with('sport:id,slug')
-            ->withCount(['fixtures as open_count' => fn ($fixtures) => $fixtures->upcoming()->whereHas('markets')])
+            ->withCount(['fixtures as open_count' => fn ($fixtures) => $fixtures->upcoming()->priced()])
             ->orderBy('sort_order')
             ->orderBy('name')
             ->get()
@@ -148,7 +148,7 @@ class SportsLobby
                 ->upcoming()
                 ->where('kicks_off_at', '<=', now('UTC')->addDays(7))
                 ->whereHas('competition', fn (Builder $competitions) => $competitions->synced())
-                ->whereHas('markets')
+                ->priced()
                 ->with('competition:id,name')
                 ->orderBy('kicks_off_at')
                 ->limit(300)
@@ -225,7 +225,7 @@ class SportsLobby
         // (boxing, Test cricket). Football's scope also covers a sport missing from config, as it always has.
         return $query->upcoming()
             ->whereHas('competition', fn (Builder $competitions) => SportProfile::scopeCompetitions($competitions->synced(), 'football'))
-            ->whereHas('matchResultMarket', fn (Builder $markets) => $markets->where('status', MarketStatus::Open));
+            ->whereHas('matchResultMarket', fn (Builder $markets) => $markets->where('status', MarketStatus::Open)->priced());
     }
 
     private function endOfToday(): CarbonImmutable

@@ -146,6 +146,8 @@ return [
             // Jet Man: one tile and game page per product, like Roulette.
             'titles' => true,
             'tagline' => 'Take off with Jet Man.',
+            // Phones and tablets play it full screen: the page asks for a tap first (browsers allow nothing else).
+            'fullscreen_prompt' => true,
             'artwork_map' => [
                 'classic' => 'games/jet_games/jet-man-classic.png',
             ],

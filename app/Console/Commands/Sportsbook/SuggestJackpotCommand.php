@@ -4,6 +4,7 @@ namespace App\Console\Commands\Sportsbook;
 
 use App\Sportsbook\Betting\Jackpot\DraftJackpot;
 use App\Sportsbook\Betting\Jackpot\JackpotSuggestion;
+use App\Sportsbook\Betting\Jackpot\PublishJackpot;
 use App\Sportsbook\Betting\Jackpot\SuggestedMatch;
 use App\Sportsbook\Betting\Jackpot\SuggestJackpot;
 use App\Sportsbook\Betting\Jackpot\SuggestRules;
@@ -20,15 +21,16 @@ use Illuminate\Validation\ValidationException;
     {--matches= : How many matches (default: the top prize tier in sportsbook.jackpot.prize_tiers)}
     {--max-favourite= : Leave out matches whose favourite is above this probability (default: sportsbook.jackpot.suggest.max_favourite)}
     {--max-per-league= : Most matches from one league (default: sportsbook.jackpot.suggest.max_per_league)}
-    {--draft : Create a draft jackpot from the suggestion (publishing stays in GMS)}
+    {--draft : Create a draft jackpot from the suggestion (publish it in GMS)}
+    {--publish : Create the jackpot and publish it straight away, opening it to entries (implies --draft)}
     {--name= : Name of the draft (default: "Jackpot" and the first kick-off date)}
-    {--staff-id= : With --draft: the GMS staff id the draft is logged under}
-    {--staff-name= : With --draft: the GMS staff name the draft is logged under}
-    {--force : With --draft: do not ask for confirmation}')]
-#[Description('Suggest the football matches with the weakest favourites for a jackpot, and optionally draft it')]
+    {--staff-id= : With --draft/--publish: the GMS staff id the jackpot is logged under}
+    {--staff-name= : With --draft/--publish: the GMS staff name the jackpot is logged under}
+    {--force : With --draft/--publish: do not ask for confirmation}')]
+#[Description('Suggest the football matches with the weakest favourites for a jackpot, and optionally draft or publish it')]
 class SuggestJackpotCommand extends Command
 {
-    public function handle(SuggestJackpot $suggest, DraftJackpot $draftJackpot): int
+    public function handle(SuggestJackpot $suggest, DraftJackpot $draftJackpot, PublishJackpot $publishJackpot): int
     {
         $timezone = (string) config('sportsbook.timezone');
 
@@ -59,7 +61,8 @@ class SuggestJackpotCommand extends Command
             return self::FAILURE;
         }
 
-        $draft = (bool) $this->option('draft');
+        $publish = (bool) $this->option('publish');
+        $draft = $publish || (bool) $this->option('draft');
 
         if ($draft && ! $this->draftOptionsAreValid($rules)) {
             return self::FAILURE;
@@ -86,7 +89,7 @@ class SuggestJackpotCommand extends Command
             return self::FAILURE;
         }
 
-        return $this->draft($suggestion, $draftJackpot, $timezone);
+        return $this->draft($suggestion, $draftJackpot, $publish ? $publishJackpot : null, $timezone);
     }
 
     private function draftOptionsAreValid(SuggestRules $rules): bool
@@ -101,7 +104,7 @@ class SuggestJackpotCommand extends Command
         }
 
         if (trim((string) $this->option('staff-id')) === '' || trim((string) $this->option('staff-name')) === '') {
-            $this->error('--draft needs --staff-id and --staff-name, so the activity log names who drafted it.');
+            $this->error('--draft and --publish need --staff-id and --staff-name, so the activity log names who made it.');
 
             return false;
         }
@@ -109,7 +112,7 @@ class SuggestJackpotCommand extends Command
         return true;
     }
 
-    private function draft(JackpotSuggestion $suggestion, DraftJackpot $draftJackpot, string $timezone): int
+    private function draft(JackpotSuggestion $suggestion, DraftJackpot $draftJackpot, ?PublishJackpot $publishJackpot, string $timezone): int
     {
         $name = trim((string) $this->option('name')) !== ''
             ? trim((string) $this->option('name'))
@@ -117,17 +120,23 @@ class SuggestJackpotCommand extends Command
 
         if (! $this->option('force')) {
             if (! $this->input->isInteractive()) {
-                $this->error('Not drafting: confirm interactively, or pass --force.');
+                $this->error(($publishJackpot ? 'Not publishing' : 'Not drafting').': confirm interactively, or pass --force.');
 
                 return self::FAILURE;
             }
 
-            if (! $this->confirm("Create the draft \"{$name}\" with these {$suggestion->rules->matches} matches?")) {
+            $question = $publishJackpot
+                ? "Create and publish \"{$name}\" with these {$suggestion->rules->matches} matches? Players can enter at once."
+                : "Create the draft \"{$name}\" with these {$suggestion->rules->matches} matches?";
+
+            if (! $this->confirm($question)) {
                 $this->line('Nothing created.');
 
                 return self::FAILURE;
             }
         }
+
+        $staff = new StaffActor(trim((string) $this->option('staff-id')), trim((string) $this->option('staff-name')));
 
         try {
             $jackpot = $draftJackpot->handle([
@@ -136,14 +145,28 @@ class SuggestJackpotCommand extends Command
                 'void_limit' => (int) config('sportsbook.jackpot.void_limit'),
                 'prize_tiers' => $this->prizeTiers($suggestion->rules->matches),
                 'fixture_ids' => array_map(fn (SuggestedMatch $match): int => $match->fixtureId, $suggestion->matches),
-            ], null, new StaffActor(trim((string) $this->option('staff-id')), trim((string) $this->option('staff-name'))));
+            ], null, $staff);
         } catch (ValidationException $exception) {
             $this->error(implode(' ', $exception->validator->errors()->all()));
 
             return self::FAILURE;
         }
 
-        $this->info("Draft jackpot #{$jackpot->id} \"{$jackpot->name}\" created. Check it and publish it in GMS.");
+        if ($publishJackpot === null) {
+            $this->info("Draft jackpot #{$jackpot->id} \"{$jackpot->name}\" created. Check it and publish it in GMS.");
+
+            return self::SUCCESS;
+        }
+
+        try {
+            $publishJackpot->handle($jackpot, $staff);
+        } catch (ValidationException $exception) {
+            $this->error("Draft jackpot #{$jackpot->id} \"{$jackpot->name}\" was created but not published: ".implode(' ', $exception->validator->errors()->all()).' Fix it and publish it in GMS.');
+
+            return self::FAILURE;
+        }
+
+        $this->info("Jackpot #{$jackpot->id} \"{$jackpot->name}\" published: it is taking entries now.");
 
         return self::SUCCESS;
     }

@@ -44,6 +44,15 @@ final readonly class Game
         return self::framed($this->code);
     }
 
+    /**
+     * On touch screens, covers the framed game until the player taps into full screen (config
+     * `games.games.{code}.fullscreen_prompt`, default false): a swipe inside a game frame never scrolls the page.
+     */
+    public function promptsFullscreen(): bool
+    {
+        return $this->playsInFrame() && (bool) config("games.games.{$this->code}.fullscreen_prompt", false);
+    }
+
     /** The same rule without a catalogue lookup, for buttons rendered on every page. */
     public static function framed(string $code): bool
     {

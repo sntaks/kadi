@@ -67,3 +67,13 @@ test('treats SQL wildcards in a search as literal text', function () {
     expect(app(FixtureListing::class)->search('%%'))->toHaveCount(0)
         ->and(app(FixtureListing::class)->search('__'))->toHaveCount(0);
 });
+
+test('a match without odds for every outcome of its match result is neither listed, counted nor found', function () {
+    pricedFixture(['home_team' => 'Priced', 'away_team' => 'Rovers']);
+    pricedFixture(['home_team' => 'No draw price', 'away_team' => 'Rovers'], ['home' => '2.10', 'draw' => null, 'away' => '3.50']);
+    pricedFixture(['home_team' => 'No selections', 'away_team' => 'Rovers'], []);
+
+    expect(listed('upcoming'))->toBe(['Priced'])
+        ->and(app(FixtureListing::class)->count('upcoming'))->toBe(1)
+        ->and(app(FixtureListing::class)->search('rovers')->pluck('home_team')->all())->toBe(['Priced']);
+});

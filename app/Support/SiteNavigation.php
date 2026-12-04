@@ -98,6 +98,17 @@ final class SiteNavigation
         return $groups;
     }
 
+    /**
+     * The sports jackpot, a side-menu link of its own right below the Sports group, only while a jackpot takes
+     * entries. @return array<string, mixed>|null
+     */
+    public function sportsJackpotLink(): ?array
+    {
+        return $this->sportsOn() && app(SportsLobby::class)->openJackpot() !== null
+            ? $this->link('Sports jackpot', 'sports.jackpot', 'gift')
+            : null;
+    }
+
     /** Flat account links under the groups. @return list<array<string, mixed>> */
     public function accountLinks(): array
     {
@@ -284,7 +295,7 @@ final class SiteNavigation
 
     /**
      * The side menu's Sports group (plan §2): each sport with matches open (Football, Basketball) and its real count,
-     * the sports jackpot while it takes entries, and In play: with its real count of matches in play while in-play
+     * and In play: with its real count of matches in play while in-play
      * betting is on, otherwise a list only, marked Soon.
      *
      * @return list<array<string, mixed>>
@@ -298,10 +309,6 @@ final class SiteNavigation
         // One entry per sport with matches open (real counts); its leagues are in the sport page's own sidebar.
         foreach ($lobby->sports() as $sport) {
             $items[] = $this->item($sport['name'], SportsLobby::sportUrl($sport['slug']), $sport['icon'], active: $current === $sport['slug']) + ['count' => $sport['count']];
-        }
-
-        if ($lobby->openJackpot() !== null) {
-            $items[] = $this->link('Sports jackpot', 'sports.jackpot', 'gift');
         }
 
         $items[] = $this->link('In play', 'sports.live', 'live')

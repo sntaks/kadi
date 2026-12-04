@@ -1,10 +1,12 @@
 <?php
 
+use App\Sportsbook\Betting\Jackpot\PublishJackpot;
 use App\Sportsbook\Enums\JackpotStatus;
 use App\Sportsbook\Models\Competition;
 use App\Sportsbook\Models\Jackpot;
 use App\Sportsbook\Models\Sport;
 use Illuminate\Support\Facades\Date;
+use Illuminate\Validation\ValidationException;
 use Spatie\Activitylog\Models\Activity;
 use Tests\Support\SuggestJackpotFixtures as Suggest;
 
@@ -78,6 +80,38 @@ test('without a terminal and without --force it refuses to draft', function () {
     ])->expectsOutputToContain('Not drafting')->assertFailed();
 
     expect(Jackpot::count())->toBe(0);
+});
+
+test('--publish creates the jackpot and opens it to entries, logged under the staff member', function () {
+    $this->artisan('sportsbook:suggest-jackpot', [
+        'from' => '2026-12-05', 'to' => '2026-12-07', '--matches' => 3, '--publish' => true,
+        '--staff-id' => '12', '--staff-name' => 'Jane Doe',
+    ])->expectsConfirmation('Create and publish "Jackpot 6 Dec 2026" with these 3 matches? Players can enter at once.', 'yes')->assertSuccessful();
+
+    expect(Jackpot::sole())->status->toBe(JackpotStatus::Open)->published_at->not->toBeNull();
+
+    $log = Activity::query()->where('event', 'jackpot-published')->sole();
+    expect($log->properties['staff'])->toMatchArray(['id' => '12', 'name' => 'Jane Doe']);
+});
+
+test('--publish without staff details creates nothing', function () {
+    $this->artisan('sportsbook:suggest-jackpot', [
+        'from' => '2026-12-05', 'to' => '2026-12-07', '--matches' => 3, '--publish' => true, '--force' => true,
+    ])->expectsOutputToContain('--staff-id')->assertFailed();
+
+    expect(Jackpot::count())->toBe(0);
+});
+
+test('a jackpot that cannot be published stays a draft and the command fails', function () {
+    $this->mock(PublishJackpot::class)->shouldReceive('handle')
+        ->andThrow(ValidationException::withMessages(['jackpot' => 'A match has kicked off.']));
+
+    $this->artisan('sportsbook:suggest-jackpot', [
+        'from' => '2026-12-05', 'to' => '2026-12-07', '--matches' => 3, '--publish' => true, '--force' => true,
+        '--staff-id' => '12', '--staff-name' => 'Jane Doe',
+    ])->expectsOutputToContain('was created but not published')->assertFailed();
+
+    expect(Jackpot::sole()->status)->toBe(JackpotStatus::Draft);
 });
 
 test('a draft is refused for these inputs and nothing is created', function (array $options, string $message) {

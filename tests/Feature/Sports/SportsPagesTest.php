@@ -12,6 +12,8 @@ use App\Sportsbook\Models\Fixture;
 use App\Sportsbook\Models\Jackpot;
 use App\Sportsbook\Models\Market;
 use App\Sportsbook\Support\KickoffCountdown;
+use App\Support\SiteNavigation;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Date;
 
 /*
@@ -137,6 +139,19 @@ test('the sports home shows the jackpot banner while it takes entries', function
     $this->travelTo($jackpot->closesAt()->addMinute());
 
     $this->get('/sports')->assertDontSee('Play the jackpot');
+});
+
+test('the sports jackpot has its own side-menu link below Sports, only while it takes entries', function () {
+    $jackpot = Jackpot::factory()->open()->withMatches(3)->create();
+    $nav = fn () => new SiteNavigation(null);
+
+    expect(collect(collect($nav()->groups())->firstWhere('key', 'sports')['items'])->pluck('route'))->not->toContain('sports.jackpot')
+        ->and($nav()->sportsJackpotLink())->toMatchArray(['label' => 'Sports jackpot', 'route' => 'sports.jackpot']);
+
+    $this->travelTo($jackpot->closesAt()->addMinute());
+    Cache::flush();
+
+    expect($nav()->sportsJackpotLink())->toBeNull();
 });
 
 test('the landing shows today\'s big match and the football list beside the Kadi table', function () {

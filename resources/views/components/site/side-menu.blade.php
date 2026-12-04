@@ -1,7 +1,7 @@
 {{--
     Side menu: full and sticky on desktop (collapsible to an icon rail), an icon rail on tablets (768–1239px), a drawer
     on phones; on tablets Menu or a rail group opens the full drawer over the page (resources/js/site/side-rail.js).
-    Collapsible game groups (Kadi, Casino, Sports; collapsed until opened), then flat account links, then Help, then 18+. Rules, not boxes.
+    Collapsible game groups (Kadi, Casino, Sports; collapsed until opened; the sports jackpot's own link below Sports while one is open), then flat account links, then Help, then 18+. Rules, not boxes.
 --}}
 @props(['nav'])
 @php($user = auth()->user())
@@ -50,6 +50,9 @@
                 @endforeach
             </ul>
         </div>
+        @if ($group['key'] === 'sports' && ($jackpot = $nav->sportsJackpotLink()) !== null)
+            <div class="nt-links"><x-site.nav-item :item="$jackpot" rail /></div>
+        @endif
     @endforeach
 
     <div class="nt-links">
