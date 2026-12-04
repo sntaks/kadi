@@ -24,12 +24,23 @@ use Illuminate\Validation\ValidationException;
     {--draft : Create a draft jackpot from the suggestion (publish it in GMS)}
     {--publish : Create the jackpot and publish it straight away, opening it to entries (implies --draft)}
     {--name= : Name of the draft (default: "Jackpot" and the first kick-off date)}
+    {--entry-price= : With --draft/--publish: entry price in whole shillings (default: sportsbook.jackpot.entry_price)}
+    {--prizes= : With --draft/--publish: prize pools in whole shillings, top first, for all right, one wrong, two wrong... e.g. 1000000,100000,20000 (default: sportsbook.jackpot.prize_tiers)}
+    {--void-limit= : With --draft/--publish: most void matches before the jackpot is cancelled (default: sportsbook.jackpot.void_limit)}
     {--staff-id= : With --draft/--publish: the GMS staff id the jackpot is logged under}
     {--staff-name= : With --draft/--publish: the GMS staff name the jackpot is logged under}
     {--force : With --draft/--publish: do not ask for confirmation}')]
 #[Description('Suggest the football matches with the weakest favourites for a jackpot, and optionally draft or publish it')]
 class SuggestJackpotCommand extends Command
 {
+    /** Entry price in whole shillings. */
+    private int $entryPrice;
+
+    /** @var list<int> Prize pools in whole shillings, biggest first. */
+    private array $pools;
+
+    private int $voidLimit;
+
     public function handle(SuggestJackpot $suggest, DraftJackpot $draftJackpot, PublishJackpot $publishJackpot): int
     {
         $timezone = (string) config('sportsbook.timezone');
@@ -109,7 +120,59 @@ class SuggestJackpotCommand extends Command
             return false;
         }
 
+        return $this->termsAreValid($rules->matches);
+    }
+
+    /** Reads --entry-price, --prizes and --void-limit, falling back to config. */
+    private function termsAreValid(int $matches): bool
+    {
+        $entryPrice = $this->option('entry-price') ?? (string) config('sportsbook.jackpot.entry_price');
+        $voidLimit = $this->option('void-limit') ?? (string) config('sportsbook.jackpot.void_limit');
+
+        if (! $this->isWholeNumber($entryPrice) || (int) $entryPrice < 1) {
+            $this->error('--entry-price must be a whole number of shillings, at least 1.');
+
+            return false;
+        }
+
+        if (! $this->isWholeNumber($voidLimit)) {
+            $this->error('--void-limit must be a whole number.');
+
+            return false;
+        }
+
+        if ($this->option('prizes') !== null) {
+            $pools = array_map('trim', explode(',', (string) $this->option('prizes')));
+        } else {
+            $configured = (array) config('sportsbook.jackpot.prize_tiers');
+            krsort($configured);
+            $pools = array_map('strval', array_values($configured));
+        }
+
+        foreach ($pools as $index => $pool) {
+            if (! $this->isWholeNumber($pool) || (int) $pool < 1 || ($index > 0 && (int) $pool >= (int) $pools[$index - 1])) {
+                $this->error('--prizes must be whole shillings, biggest first and each smaller than the one before, e.g. 1000000,100000,20000.');
+
+                return false;
+            }
+        }
+
+        if (count($pools) > $matches) {
+            $this->error('--prizes has '.count($pools)." tiers; a jackpot of {$matches} matches can have at most {$matches}.");
+
+            return false;
+        }
+
+        $this->entryPrice = (int) $entryPrice;
+        $this->pools = array_map('intval', $pools);
+        $this->voidLimit = (int) $voidLimit;
+
         return true;
+    }
+
+    private function isWholeNumber(string $value): bool
+    {
+        return preg_match('/^\d+$/', $value) === 1;
     }
 
     private function draft(JackpotSuggestion $suggestion, DraftJackpot $draftJackpot, ?PublishJackpot $publishJackpot, string $timezone): int
@@ -117,6 +180,9 @@ class SuggestJackpotCommand extends Command
         $name = trim((string) $this->option('name')) !== ''
             ? trim((string) $this->option('name'))
             : 'Jackpot '.$suggestion->matches[0]->kicksOffAt->timezone($timezone)->format('j M Y');
+
+        $tiers = $this->prizeTiers($suggestion->rules->matches);
+        $this->line('Entry KSh '.number_format($this->entryPrice).'; prizes: '.implode(', ', array_map(fn (array $tier): string => "{$tier['correct']} right KSh ".number_format(intdiv($tier['pool'], 100)), $tiers))."; void limit {$this->voidLimit}.");
 
         if (! $this->option('force')) {
             if (! $this->input->isInteractive()) {
@@ -141,9 +207,9 @@ class SuggestJackpotCommand extends Command
         try {
             $jackpot = $draftJackpot->handle([
                 'name' => $name,
-                'entry_price' => (int) config('sportsbook.jackpot.entry_price') * 100,
-                'void_limit' => (int) config('sportsbook.jackpot.void_limit'),
-                'prize_tiers' => $this->prizeTiers($suggestion->rules->matches),
+                'entry_price' => $this->entryPrice * 100,
+                'void_limit' => $this->voidLimit,
+                'prize_tiers' => $tiers,
                 'fixture_ids' => array_map(fn (SuggestedMatch $match): int => $match->fixtureId, $suggestion->matches),
             ], null, $staff);
         } catch (ValidationException $exception) {
@@ -172,20 +238,17 @@ class SuggestJackpotCommand extends Command
     }
 
     /**
-     * The configured pools, biggest first, moved onto N, N-1, N-2 matches right (the same as the config for the top
-     * tier's own number of matches). Whole shillings in config, cents here.
+     * The pools (--prizes or config), biggest first, moved onto N, N-1, N-2 matches right. Whole shillings in, cents
+     * out.
      *
      * @return list<array{correct: int, pool: int}>
      */
     private function prizeTiers(int $matches): array
     {
-        $pools = (array) config('sportsbook.jackpot.prize_tiers');
-        krsort($pools);
-
         $tiers = [];
 
-        foreach (array_values($pools) as $index => $pool) {
-            $tiers[] = ['correct' => $matches - $index, 'pool' => (int) $pool * 100];
+        foreach ($this->pools as $index => $pool) {
+            $tiers[] = ['correct' => $matches - $index, 'pool' => $pool * 100];
         }
 
         return $tiers;

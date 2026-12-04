@@ -51,7 +51,8 @@
             </ul>
         </div>
         @if ($group['key'] === 'sports' && ($jackpot = $nav->sportsJackpotLink()) !== null)
-            <div class="nt-links"><x-site.nav-item :item="$jackpot" rail /></div>
+            {{-- Pulses until this browser has seen the newest jackpot (resources/js/site/jackpot-pulse.js). --}}
+            <div class="nt-links nt-solo" data-jackpot-latest="{{ $jackpot['latest'] }}"><x-site.nav-item :item="$jackpot" rail /></div>
         @endif
     @endforeach
 

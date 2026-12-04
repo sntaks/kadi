@@ -2,6 +2,7 @@
 
 namespace App\Sportsbook\Catalogue;
 
+use App\Sportsbook\Enums\JackpotStatus;
 use App\Sportsbook\Enums\MarketStatus;
 use App\Sportsbook\Models\Competition;
 use App\Sportsbook\Models\Fixture;
@@ -30,6 +31,8 @@ class SportsLobby
     public const COMPETITIONS_KEY = 'sports.lobby.v3.competitions';
 
     public const JACKPOT_KEY = 'sports.lobby.v2.jackpot';
+
+    public const OPEN_JACKPOTS_KEY = 'sports.lobby.v1.open-jackpots';
 
     public const SEARCH_KEY = 'sports.lobby.v2.search';
 
@@ -126,6 +129,26 @@ class SportsLobby
         });
 
         return is_array($summary) && $summary['closes_at'] > now()->getTimestamp() ? $summary : null;
+    }
+
+    /**
+     * Every jackpot taking entries, oldest first, for the menu's count: cached for a minute like `openJackpot()`,
+     * with the closing time checked on every read.
+     *
+     * @return list<array{id: int, closes_at: int}>
+     */
+    public function openJackpots(): array
+    {
+        $jackpots = Cache::remember(self::OPEN_JACKPOTS_KEY, self::CACHE_SECONDS, fn (): array => Jackpot::query()
+            ->where('status', JackpotStatus::Open)
+            ->orderBy('id')
+            ->get()
+            ->map(fn (Jackpot $jackpot): ?array => ($closesAt = $jackpot->closesAt()) === null ? null : ['id' => $jackpot->id, 'closes_at' => $closesAt->getTimestamp()])
+            ->filter()
+            ->values()
+            ->all());
+
+        return array_values(array_filter($jackpots, fn (array $jackpot): bool => $jackpot['closes_at'] > now()->getTimestamp()));
     }
 
     /**

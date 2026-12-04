@@ -19,8 +19,12 @@
        @if ($item['external']) target="_blank" rel="noopener noreferrer" @endif
        @if ($rail) x-bind:title="railed && ! menuOpen ? @js($label) : null" @endif
        data-activity="nav:{{ \Illuminate\Support\Str::slug($item['label']) }}">
-        @if ($icon)<x-site.icon :name="$item['icon']" />@endif
+        @isset($item['pip'])
+            {{-- A count on the icon's corner: stays in view on the icon rail, where the label is hidden. --}}
+            <span class="nt-nav-pipped">@if ($icon)<x-site.icon :name="$item['icon']" />@endif<span class="nt-nav-pip nt-num" aria-hidden="true">{{ $item['pip'] }}</span></span>
+        @elseif ($icon)<x-site.icon :name="$item['icon']" />@endif
         <span>{{ $label }}</span>
+        @isset($item['pip'])<span class="sr-only">({{ $item['pip'] }} open)</span>@endisset
         @isset($item['count'])<span class="nt-nav-n nt-num">{{ $item['count'] }}</span>@endisset
         @isset($item['badge'])<span class="nt-nav-badge">{{ $item['badge'] }}</span>@endisset
         @if ($item['external'])
