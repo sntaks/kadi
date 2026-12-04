@@ -99,14 +99,21 @@ final class SiteNavigation
     }
 
     /**
-     * The sports jackpot, a side-menu link of its own right below the Sports group, only while a jackpot takes
-     * entries. @return array<string, mixed>|null
+     * "Jackpots": the sports jackpot, a side-menu link of its own right below the Sports group, only while a jackpot takes
+     * entries. `pip` is how many take entries; `latest` (the newest one's id) lets the browser pulse the link until the
+     * player has seen it (resources/js/site/jackpot-pulse.js). @return array<string, mixed>|null
      */
     public function sportsJackpotLink(): ?array
     {
-        return $this->sportsOn() && app(SportsLobby::class)->openJackpot() !== null
-            ? $this->link('Sports jackpot', 'sports.jackpot', 'gift')
-            : null;
+        if (! $this->sportsOn()) {
+            return null;
+        }
+
+        $open = app(SportsLobby::class)->openJackpots();
+
+        return $open === []
+            ? null
+            : $this->link('Jackpots', 'sports.jackpot', 'jackpot') + ['pip' => count($open), 'latest' => max(array_column($open, 'id'))];
     }
 
     /** Flat account links under the groups. @return list<array<string, mixed>> */

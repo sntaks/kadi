@@ -58,7 +58,7 @@ test('--draft creates a draft with the matches, cents and the prize pools moved 
 test('--name and --force are honoured', function () {
     $this->artisan('sportsbook:suggest-jackpot', [
         'from' => '2026-12-05', 'to' => '2026-12-07', '--matches' => 2, '--draft' => true, '--force' => true,
-        '--name' => 'Sunday Special', '--staff-id' => '12', '--staff-name' => 'Jane Doe',
+        '--name' => 'Sunday Special', '--prizes' => '1000,100', '--staff-id' => '12', '--staff-name' => 'Jane Doe',
     ])->assertSuccessful();
 
     expect(Jackpot::sole()->name)->toBe('Sunday Special');
@@ -114,6 +114,19 @@ test('a jackpot that cannot be published stays a draft and the command fails', f
     expect(Jackpot::sole()->status)->toBe(JackpotStatus::Draft);
 });
 
+test('--entry-price, --prizes and --void-limit set the jackpot\'s terms', function () {
+    $this->artisan('sportsbook:suggest-jackpot', [
+        'from' => '2026-12-05', 'to' => '2026-12-07', '--matches' => 3, '--draft' => true, '--force' => true,
+        '--entry-price' => '25', '--prizes' => '1000000,100000', '--void-limit' => '1',
+        '--staff-id' => '12', '--staff-name' => 'Jane Doe',
+    ])->expectsOutputToContain('Entry KSh 25; prizes: 3 right KSh 1,000,000, 2 right KSh 100,000; void limit 1.')->assertSuccessful();
+
+    expect(Jackpot::sole())
+        ->entry_price->toBe(2_500)
+        ->void_limit->toBe(1)
+        ->prize_tiers->toBe([['correct' => 3, 'pool' => 100_000_000], ['correct' => 2, 'pool' => 10_000_000]]);
+});
+
 test('a draft is refused for these inputs and nothing is created', function (array $options, string $message) {
     $this->artisan('sportsbook:suggest-jackpot', ['from' => '2026-12-05', 'to' => '2026-12-07', '--draft' => true, '--force' => true, '--staff-id' => '12', '--staff-name' => 'Jane Doe', ...$options])
         ->expectsOutputToContain($message)
@@ -126,6 +139,12 @@ test('a draft is refused for these inputs and nothing is created', function (arr
     'fewer matches pass than are needed' => [['--matches' => 5], 'Only 4 matches pass the guardrails'],
     'the league cap leaves too few' => [['--matches' => 4, '--max-per-league' => 1], 'Only 2 matches pass the guardrails'],
     'no staff id' => [['--matches' => 3, '--staff-id' => ''], '--staff-id'],
+    'entry price of 0' => [['--matches' => 3, '--entry-price' => '0'], '--entry-price'],
+    'entry price in cents' => [['--matches' => 3, '--entry-price' => '25.50'], '--entry-price'],
+    'prizes not decreasing' => [['--matches' => 3, '--prizes' => '1000,1000'], '--prizes must be'],
+    'prize not a number' => [['--matches' => 3, '--prizes' => '1000,abc'], '--prizes must be'],
+    'more prize tiers than matches' => [['--matches' => 3, '--prizes' => '4000,3000,2000,1000'], 'at most 3'],
+    'void limit not a number' => [['--matches' => 3, '--void-limit' => 'two'], '--void-limit'],
 ]);
 
 test('bad input fails', function (string $from, string $to, string $message) {

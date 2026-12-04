@@ -23,6 +23,8 @@
         'list' => '<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/>',
         'invite' => '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M18.5 8v6M15.5 11h6"/>',
         'clock' => '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+        // Sports jackpot: a coupon with notched sides, three pick rows and a star.
+        'jackpot' => '<path d="M4.5 4.5h15A1.5 1.5 0 0 1 21 6v3.5a2.5 2.5 0 0 0 0 5V18a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18v-3.5a2.5 2.5 0 0 0 0-5V6a1.5 1.5 0 0 1 1.5-1.5Z"/><path d="M6.5 8.5h3M6.5 12h3M6.5 15.5h3"/><path d="M14.6 8.7L15.42 10.87L17.74 10.98L15.93 12.43L16.54 14.67L14.6 13.4L12.66 14.67L13.27 12.43L11.46 10.98L13.78 10.87Z"/>',
         'trophy' => '<path d="M8 4h8v5a4 4 0 0 1-8 0Z"/><path d="M8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8.5 20h7M10 17h4"/>',
         'live' => '<circle cx="12" cy="12" r="2.5"/><path d="M7.8 7.8a6 6 0 0 0 0 8.4M16.2 7.8a6 6 0 0 1 0 8.4M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14"/>',
         'gift' => '<rect x="3.5" y="8.5" width="17" height="4" rx="1"/><path d="M5 12.5V20h14v-7.5M12 8.5V20M12 8.5S10.5 4 8 4.5 7 8.5 12 8.5ZM12 8.5S13.5 4 16 4.5s1 4-4 4Z"/>',

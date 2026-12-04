@@ -146,12 +146,25 @@ test('the sports jackpot has its own side-menu link below Sports, only while it 
     $nav = fn () => new SiteNavigation(null);
 
     expect(collect(collect($nav()->groups())->firstWhere('key', 'sports')['items'])->pluck('route'))->not->toContain('sports.jackpot')
-        ->and($nav()->sportsJackpotLink())->toMatchArray(['label' => 'Sports jackpot', 'route' => 'sports.jackpot']);
+        ->and($nav()->sportsJackpotLink())->toMatchArray(['label' => 'Jackpots', 'route' => 'sports.jackpot', 'pip' => 1, 'latest' => $jackpot->id]);
 
     $this->travelTo($jackpot->closesAt()->addMinute());
     Cache::flush();
 
     expect($nav()->sportsJackpotLink())->toBeNull();
+});
+
+test('the Jackpots link counts only jackpots still taking entries and names the newest', function () {
+    $first = Jackpot::factory()->open()->withMatches(3)->create();
+    $newest = Jackpot::factory()->open()->withMatches(3)->create();
+    Jackpot::factory()->withMatches(3)->create(); // a draft
+    $closed = Jackpot::factory()->open()->create();
+    $closed->jackpotFixtures()->create(['fixture_id' => pricedFixture(['kicks_off_at' => now()->subHour()])->id, 'position' => 1, 'fixture_name' => 'Kicked off', 'kicks_off_at' => now()->subHour()]);
+
+    expect((new SiteNavigation(null))->sportsJackpotLink())->toMatchArray(['pip' => 2, 'latest' => $newest->id])
+        ->and($newest->id)->toBeGreaterThan($first->id);
+
+    $this->get('/sports')->assertSee('data-jackpot-latest="'.$newest->id.'"', false)->assertSee('(2 open)');
 });
 
 test('the landing shows today\'s big match and the football list beside the Kadi table', function () {
