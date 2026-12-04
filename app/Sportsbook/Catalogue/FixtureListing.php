@@ -194,7 +194,7 @@ class FixtureListing
     }
 
     /**
-     * Upcoming fixtures from synced competitions, with the list market loaded and the remaining markets counted.
+     * Upcoming fixtures from synced competitions whose match result has odds, with the list market loaded and the remaining markets counted.
      *
      * @return Builder<Fixture>
      */
@@ -205,7 +205,7 @@ class FixtureListing
             ->when($competition !== null, fn (Builder $query) => $query->where('competition_id', $competition?->id))
             ->whereHas('competition', fn (Builder $competitions) => $competitions->synced()
                 ->when($sport !== null, fn (Builder $query) => SportProfile::scopeCompetitions($query, (string) $sport)))
-            ->whereHas('markets')
+            ->priced()
             ->with([
                 'competition',
                 'markets' => fn ($markets) => ($marketKey === 'totals' ? $markets->where('type', MarketType::Totals) : $markets->where('key', $marketKey))

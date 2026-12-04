@@ -1,6 +1,6 @@
 <div class="mx-auto max-w-7xl space-y-4"
      data-game-page
-     x-data="gameFrame({ origins: @js($origins), fallbackAfter: {{ (int) config('games.launch.fallback_after_seconds', 8) }}, framed: @js($gameModel->playsInFrame()), lobby: @js(route('home')), game: @js($gameModel->code), product: @js($titleModel?->code) })"
+     x-data="gameFrame({ origins: @js($origins), fallbackAfter: {{ (int) config('games.launch.fallback_after_seconds', 8) }}, framed: @js($gameModel->playsInFrame()), lobby: @js(route('home')), game: @js($gameModel->code), product: @js($titleModel?->code), fullscreenPrompt: @js($gameModel->promptsFullscreen()) })"
      :class="immersive && 'game-immersive'">
 
     {{-- Game bar --}}
@@ -57,6 +57,18 @@
                 </div>
             </div>
         </div>
+
+        @if ($gameModel->promptsFullscreen())
+            {{-- Touch screens: the game is played full screen, so the page never has to scroll past it. --}}
+            <div class="absolute inset-0 z-20 grid place-items-center bg-black/80 p-6 text-center"
+                 x-show="askFullscreen" x-cloak data-fullscreen-cover>
+                <div>
+                    <p class="text-xl font-bold text-ivory">{{ $name }} plays full screen</p>
+                    <p class="mt-1 text-sm text-ash">Tap below to start. Exit full screen any time to get back to the site.</p>
+                    <button type="button" @click="fullscreen()" class="nt-btn nt-btn-gold mt-4">Tap to play full screen</button>
+                </div>
+            </div>
+        @endif
 
         <a href="{{ route('home') }}" class="game-immersive-back absolute left-3 top-3 z-10 hidden rounded-full bg-black/70 px-3 py-1.5 text-sm text-ivory" x-show="immersive" @click.prevent="immersive = false">Exit full screen</a>
     </div>

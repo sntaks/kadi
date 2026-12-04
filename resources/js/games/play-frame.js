@@ -5,8 +5,12 @@ import { markGameReturn } from './return.js';
 import { track } from '../site/analytics.js';
 
 document.addEventListener('alpine:init', () => {
-    Alpine.data('gameFrame', ({ origins, fallbackAfter, framed, lobby, game, product }) => ({
+    Alpine.data('gameFrame', ({ origins, fallbackAfter, framed, lobby, game, product, fullscreenPrompt = false }) => ({
         loaded: false,
+        // Games with fullscreen_prompt (config/games.php) are covered on touch screens until the player taps into
+        // full screen: browsers allow full screen only from a tap, and a swipe inside the frame never scrolls the page.
+        touch: fullscreenPrompt && window.matchMedia('(pointer: coarse)').matches,
+        inFullscreen: false,
         started: false,
         slow: false,
         error: null,
@@ -15,6 +19,10 @@ document.addEventListener('alpine:init', () => {
         closeRecorded: false,
         seconds: 0,
         timers: [],
+
+        get askFullscreen() {
+            return this.touch && this.loaded && !this.error && !this.inFullscreen && !this.immersive;
+        },
 
         get clock() {
             return `${Math.floor(this.seconds / 60)}:${String(this.seconds % 60).padStart(2, '0')}`;
@@ -25,6 +33,8 @@ document.addEventListener('alpine:init', () => {
             window.addEventListener('message', this.onMessage);
             this.onPageHide = () => this.closed();
             window.addEventListener('pagehide', this.onPageHide);
+            this.onFullscreenChange = () => (this.inFullscreen = document.fullscreenElement === this.$refs.stage);
+            document.addEventListener('fullscreenchange', this.onFullscreenChange);
 
             this.launch(framed ? 'game-frame' : '_self');
             requestAnimationFrame(() => (this.started = true));
@@ -39,6 +49,7 @@ document.addEventListener('alpine:init', () => {
             this.closed();
             window.removeEventListener('message', this.onMessage);
             window.removeEventListener('pagehide', this.onPageHide);
+            document.removeEventListener('fullscreenchange', this.onFullscreenChange);
             this.timers.forEach((t) => { clearTimeout(t); clearInterval(t); });
         },
 

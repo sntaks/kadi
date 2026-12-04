@@ -143,6 +143,17 @@ class Fixture extends SportsbookModel
     }
 
     /**
+     * Fixtures players can be shown: the match result (1X2 or Winner) has odds for every outcome.
+     *
+     * @param  Builder<self>  $query
+     */
+    #[Scope]
+    protected function priced(Builder $query): void
+    {
+        $query->whereHas('matchResultMarket', fn (Builder $markets) => $markets->priced());
+    }
+
+    /**
      * Scheduled fixtures that have not kicked off yet.
      *
      * @param  Builder<self>  $query

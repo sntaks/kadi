@@ -162,4 +162,22 @@ class Market extends SportsbookModel
     {
         $query->where('status', MarketStatus::Open);
     }
+
+    /**
+     * Markets with odds: at least one selection, and every selection priced (feed or override).
+     *
+     * @param  Builder<self>  $query
+     */
+    #[Scope]
+    protected function priced(Builder $query): void
+    {
+        $query->whereHas('selections')
+            ->whereDoesntHave('selections', fn (Builder $selections) => $selections->whereNull('feed_price')->whereNull('override_price'));
+    }
+
+    /** Whether players can see odds for every selection (selections loaded). */
+    public function isPriced(): bool
+    {
+        return $this->selections->isNotEmpty() && $this->selections->every(fn (Selection $selection): bool => $selection->price() !== null);
+    }
 }
